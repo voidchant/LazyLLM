@@ -1145,3 +1145,22 @@ def test_claude_replays_signed_blocks_only_with_matching_request_prefix(monkeypa
         assert not any(b['type'] in {'thinking', 'redacted_thinking'} for b in native['content'])
         assert any(b['type'] == 'tool_use' and b['id'] == 'a' for b in native['content'])
     assert all('_continuation_context' not in str(body) and '_lazyllm_provider_items' not in str(body) for body in sent)
+
+
+def test_claude_converts_image_url_blocks_in_chat_history():
+    model = ClaudeChat(model='claude-sonnet-5-5', api_key='fixture', stream=False)
+    text = {'type': 'text', 'text': 'Read these images.'}
+    native = {'type': 'image', 'source': {'type': 'url', 'url': 'https://example.test/native.png'}}
+    local = {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,YWJj'}}
+    remote = {'type': 'image_url', 'image_url': {'url': 'https://example.test/remote.png'}}
+    history = [{'role': 'user', 'content': [text, local, remote, native]}]
+
+    request, *_ = model._prepare_request('What do they show?', llm_chat_history=history)
+
+    assert request['messages'][0]['content'] == [
+        text,
+        {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/png', 'data': 'YWJj'}},
+        {'type': 'image', 'source': {'type': 'url', 'url': 'https://example.test/remote.png'}},
+        native,
+    ]
+    assert history[0]['content'] == [text, local, remote, native]
